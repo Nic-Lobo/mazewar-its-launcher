@@ -22,7 +22,7 @@ logs in and starts the game. It also quits the emulators cleanly when you're don
 
 ## Quick start (portable release)
 
-1. Download `MazeWar-ITS-Launcher-v1.0-win64.zip` from the
+1. Download `MazeWar-ITS-Launcher-v1.1-win64.zip` from the
    [Releases](../../releases) page.
 2. Unzip it into any folder.
 3. Double-click **`MazeWar.exe`**.
@@ -45,6 +45,22 @@ Taken from the Maze source code (`IMSRC; MAZE`) and the SIMH Imlac keyboard map:
 | **End** | XMIT | peek around the corner to the right |
 | **Page Down** | PAGE XMIT | peek around the corner to the left |
 | Ctrl+Z | Ctrl+Z | back to ITS |
+
+**Extra game keys (v1.1):** while the Imlac window is in front, the launcher
+also maps modern controls onto the original keys:
+
+| Extra key | Same as | Action |
+|---|---|---|
+| **W / S** | ↑ / ↓ | move forward / back |
+| **A / D** | ← / → | turn left / right |
+| **Ctrl** or **left mouse button** | Esc | fire |
+| **Q / E** | Page Down / End | peek left / right |
+| **F9** | – | switch the extra keys off/on |
+
+Switch them off with F9 when you want to type in the Imlac window, e.g. ITS
+commands or Ctrl+Z (otherwise W/A/S/D and Ctrl are translated). Mouse clicks
+on the title bar are not affected. The mapping can be changed with `RemapKeys`
+in `MazeWarLauncher.ini`.
 
 On the Imlac, opponents appear as their **user name** in the corridor (the
 famous eyeball came later with the Xerox Alto version). A hit is not drawn as a
@@ -133,6 +149,9 @@ that folder.
 |---|---|---|
 | `ImlacEmulator` | `auto` | `auto`: sImlac if `ssv22.core` exists, otherwise SIMH Imlac |
 | `QuitHotkey` | `F12` | system-wide quit key, e.g. `CTRL+ALT+Q`, `F10`, `PAUSE`, `none` |
+| `KeyRemap` | `true` | extra game keys while the Imlac window is in front |
+| `RemapToggleKey` | `F9` | switches the extra keys off/on |
+| `RemapKeys` | `W=UP,A=LEFT,S=DOWN,D=RIGHT,Q=PAGEDOWN,E=END,CTRL=ESC,MOUSE1=ESC` | sources: `A`–`Z`, `0`–`9`, `CTRL`, `LCTRL`, `RCTRL`, `SHIFT`, `ALT`, `SPACE`, `TAB`, `MOUSE1`–`MOUSE3`. Targets: `UP DOWN LEFT RIGHT ESC END PAGEDOWN PAGEUP HOME SPACE ENTER TAB` |
 | `AutoTypeSequence` | `{CTRL+Z}{WAIT:3000}{COLON}login klh{ENTER}{WAIT:2000}{COLON}games;maze c{ENTER}` | typed into the Imlac window. Replace `klh` with your own name. |
 | `UsLayoutForSimh` | `true` | switch the Imlac window to the US layout while typing |
 | `AutoTypeStartDelayMs` | `6000` | wait after the Imlac window appears |
@@ -222,6 +241,7 @@ A Cygwin-built `imlac.exe` crashes without an X server.
 | `GAMES; TS MAZE - FILE NOT FOUND` | the ITS disk is incomplete. Rebuild it (WSL). |
 | `Sorry, MAZE is not available at this time` | add `c` to the options: `:games;maze c` / `:games;maze rc` |
 | Port in use | an old emulator is still running. The launcher offers to stop it. |
+| W/A/S/D or Ctrl do odd things while typing in the Imlac window | press F9 to switch the extra game keys off |
 | Timeout while booting | raise `BootTimeoutSec`. The salvager can take a while on slow PCs. |
 
 ---

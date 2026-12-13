@@ -20,7 +20,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +28,7 @@ import (
 	"unsafe"
 )
 
-const version = "1.0"
+const version = "1.1"
 
 // ---------------------------------------------------------------- configuration
 
@@ -58,6 +57,9 @@ type Config struct {
 	MinimizeEmulator     bool
 	StopEmulatorOnExit   bool
 	QuitHotkey           string
+	KeyRemap             bool
+	RemapToggleKey       string
+	RemapKeys            string
 }
 
 func defaultConfig() *Config {
@@ -80,6 +82,9 @@ func defaultConfig() *Config {
 		MinimizeEmulator:     true,
 		StopEmulatorOnExit:   true,
 		QuitHotkey:           "F12",
+		KeyRemap:             true,
+		RemapToggleKey:       "F9",
+		RemapKeys:            defaultRemap,
 	}
 }
 
@@ -99,6 +104,14 @@ const iniHeader = `; MazeWar Launcher – settings
 ;   everything else is typed as is
 ;
 ; QuitHotkey = F12   (system-wide; e.g. CTRL+ALT+Q, F10, PAUSE; "none" = off)
+;
+; KeyRemap = true    extra game keys while the Imlac window is in front
+; RemapToggleKey = F9   switches the extra keys off/on (e.g. to type ITS commands)
+; RemapKeys = W=UP,A=LEFT,S=DOWN,D=RIGHT,Q=PAGEDOWN,E=END,CTRL=ESC,MOUSE1=ESC
+;   sources: A-Z, 0-9, CTRL, LCTRL, RCTRL, SHIFT, LSHIFT, RSHIFT, ALT, SPACE, TAB,
+;            MOUSE1 (left), MOUSE2 (right), MOUSE3 (middle)
+;   targets: UP DOWN LEFT RIGHT ESC END PAGEDOWN PAGEUP HOME SPACE ENTER TAB
+;   Maze: arrows = move/turn, ESC = fire, END = peek right, PAGEDOWN = peek left
 ;
 ; Note: ":games;maze c" starts the game without MIT's old time-of-day restriction.
 `
@@ -135,6 +148,9 @@ func (c *Config) entries() [][2]string {
 		{"MinimizeEmulator", b(c.MinimizeEmulator)},
 		{"StopEmulatorOnExit", b(c.StopEmulatorOnExit)},
 		{"QuitHotkey", c.QuitHotkey},
+		{"KeyRemap", b(c.KeyRemap)},
+		{"RemapToggleKey", c.RemapToggleKey},
+		{"RemapKeys", c.RemapKeys},
 	}
 }
 
@@ -197,6 +213,12 @@ func (c *Config) set(k, v string) {
 		c.MinimizeEmulator = bl(v)
 	case "quithotkey":
 		c.QuitHotkey = v
+	case "keyremap":
+		c.KeyRemap = bl(v)
+	case "remaptogglekey":
+		c.RemapToggleKey = v
+	case "remapkeys":
+		c.RemapKeys = v
 	case "stopemulatoronexit":
 		c.StopEmulatorOnExit = bl(v)
 	}
@@ -600,37 +622,6 @@ func parseHotkey(s string) (mods, vk uintptr, ok bool) {
 		}
 	}
 	return mods, vk, vk != 0
-}
-
-// system-wide key that quits everything (the SIMH Imlac window ignores its close button)
-func startQuitHotkey(spec string) {
-	if t := strings.ToLower(strings.TrimSpace(spec)); t == "" || t == "none" || t == "aus" {
-		return
-	}
-	mods, vk, ok := parseHotkey(spec)
-	if !ok {
-		say("QuitHotkey '%s' not understood – no quit key.", spec)
-		return
-	}
-	go func() {
-		runtime.LockOSThread()
-		if r, _, _ := procRegisterHotKey.Call(0, 1, mods|0x4000, vk); r == 0 {
-			say("Quit key %s is already taken – please change QuitHotkey in the INI.", spec)
-			return
-		}
-		var msg [48]byte // MSG (x64)
-		for {
-			r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg[0])), 0, 0, 0)
-			if int32(r) <= 0 {
-				return
-			}
-			if binary.LittleEndian.Uint32(msg[8:12]) == 0x0312 { // WM_HOTKEY
-				fmt.Println()
-				say("%s pressed – quitting Maze War ...", spec)
-				quitAll()
-			}
-		}
-	}()
 }
 
 func (p *proc) exited() bool {
@@ -1060,6 +1051,7 @@ func restoreWhenShown(p *proc) {
 		start := time.Now()
 		for time.Since(start) < 60*time.Second && !p.exited() {
 			if h := findWindow(p.pid); h != 0 {
+				imlacWin.Store(h)
 				procShowWindow.Call(h, 9) // SW_RESTORE
 				focusWindow(h)
 				return
@@ -1196,7 +1188,7 @@ func main() {
 	}
 	makeAbs(cfg, exeDir)
 	initJob()
-	startQuitHotkey(cfg.QuitHotkey)
+	startInputThread(cfg)
 	detect(cfg, exeDir)
 	firstRunSetup(cfg, exeDir)
 
@@ -1361,6 +1353,7 @@ func main() {
 			time.Sleep(300 * time.Millisecond)
 		}
 		if win != 0 {
+			imlacWin.Store(win)
 			say("Imlac window found – waiting %d ms, then typing the login ...", cfg.AutoTypeStartDelayMs)
 			time.Sleep(time.Duration(cfg.AutoTypeStartDelayMs) * time.Millisecond)
 			autoType(cfg, win, term.colonKey, term.reverse && cfg.UsLayoutForSimh)
@@ -1377,6 +1370,9 @@ func main() {
 	fmt.Println()
 	say("Controls: arrow keys = move/turn, ESC = fire, End/Page Down = peek around the corner (right/left)")
 	say("Robot opponents: type  :login robo  and then  :games;maze rc  here in the launcher window")
+	if cfg.KeyRemap {
+		say("Extra keys: W/A/S/D = move/turn, Ctrl or left mouse = fire, Q/E = peek left/right (%s = on/off)", cfg.RemapToggleKey)
+	}
 	say("This window is the PDP-10 console. To quit press %s (or close this window).", cfg.QuitHotkey)
 
 	sim.wait()
